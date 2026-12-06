@@ -11,7 +11,7 @@
 </style></head><body class="app-body">
 <section class="auth-wrap" id="authView"><div class="auth-card">
 <a class="auth-logo" href="index.html">e<span>unoia</span></a><div class="section-kicker" style="margin-top:26px">YOUR SPACE FOR BETTER CONVERSATIONS</div>
-<h1 id="authTitle">Welcome back</h1><p id="authSubtitle">Sign in to continue to your workspace.</p><div id="notice" class="notice"></div>
+<h1 id="authTitle">Welcome back</h1><p id="authSubtitle">Sign in to continue to your workspace.</p><div id="authNotice" class="notice"></div>
 <form id="authForm" data-mode="login">
 <div id="registerFields" hidden><label for="displayName">Name</label><input id="displayName" autocomplete="name"><label for="username">Username</label><input id="username" autocomplete="username" minlength="3"></div>
 <label for="email">Email or username</label><input id="email" required autocomplete="username">
@@ -28,7 +28,7 @@
 <div class="live-user"><strong id="userName">Account</strong><small id="userEmail"></small><button id="signOut" class="link-button" style="padding:8px 0 0">Sign out</button></div>
 </aside>
 <main class="live-main"><header class="live-top"><div><span class="section-kicker">EUONIA / WORKSPACE</span></div><div class="top-actions"><button id="refreshButton">Refresh</button><button id="homeLink">Overview</button></div></header>
-<div id="notice" class="notice-area notice"></div><div class="live-content"><div><div class="section-kicker">YOUR CONVERSATION SPACE</div><h1 id="conversationTitle">Good to have you here.</h1><p class="sub" id="conversationSubtitle">Select a channel or direct message to get started.</p></div>
+<div id="appNotice" class="notice-area notice"></div><div class="live-content"><div><div class="section-kicker">YOUR CONVERSATION SPACE</div><h1 id="conversationTitle">Good to have you here.</h1><p class="sub" id="conversationSubtitle">Select a channel or direct message to get started.</p></div>
 <section id="emptyState" class="welcome-panel"><div class="closing-mark">e</div><h2>Make room for better conversations.</h2><p>Create a workspace, start a channel, or open a direct message.</p></section>
 <section id="chatPanel" class="chat-panel" hidden><div class="chat-head"><h2 id="chatTitle">Conversation</h2><p>Messages are shared with conversation members</p></div><div id="messageList" class="message-list"></div><form id="messageForm" class="message-composer"><input id="messageInput" class="composer-input" placeholder="Write a message…" maxlength="10000" autocomplete="off"><button type="button" id="rewriteButton">Refine</button><button type="submit">Send</button></form></section>
 </div></main></section><script src="app.js"></script></body></html>
