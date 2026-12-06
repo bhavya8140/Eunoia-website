@@ -56,7 +56,7 @@ function renderChannels(){
 function renderDirects(){
   const directs=state.conversations.filter(c=>c.conversation_type==="direct");
   $("directList").innerHTML=directs.map(c=>'<button class="nav-item" data-id="'+esc(c.id)+'" data-title="'+esc(c.other_user?.display_name||c.other_user?.username||"Direct message")+'"><span>◦</span>'+esc(c.other_user?.display_name||c.other_user?.username||"Direct message")+'</button>').join("")||'<p class="muted small">No direct messages</p>';
-  $("directList").querySelectorAll("button").forEach(b=>b.onclick=()=>openConversation(b.dataset.id,b.dataset.title||"Direct message"));
+  $("directList").querySelectorAll("button").forEach(b=>b.onclick=()=>{state.activeChannelId=null;openConversation(b.dataset.id,b.dataset.title||"Direct message");});
 }
 async function openChannel(channelId){
   state.activeChannelId=channelId;
