@@ -115,3 +115,20 @@ $("refreshButton").onclick=()=>loadWorkspace().catch(e=>notice(e.message,true));
 $("homeLink").onclick=()=>{if(state.socket)state.socket.close();state.activeConversation=null;$("chatPanel").hidden=true;$("emptyState").hidden=false;};
 showAuth("login");
 if(state.token)boot();
+
+const GOOGLE_WEB_CLIENT_ID = "936590015203-1b8v7pu1m8idm8k7acmcik2nb0r4d13u.apps.googleusercontent.com";
+async function handleGoogleCredential(response) {
+  try {
+    const data = await api("/auth/google", {method:"POST", noRefresh:true, body:JSON.stringify({id_token:response.credential})});
+    saveTokens(data);
+    await boot();
+  } catch (err) {
+    notice(err.message, true);
+  }
+}
+function initGoogleSignIn() {
+  if (!window.google?.accounts?.id || !$("googleButton")) return;
+  window.google.accounts.id.initialize({client_id:GOOGLE_WEB_CLIENT_ID, callback:handleGoogleCredential, auto_select:false});
+  window.google.accounts.id.renderButton($("googleButton"), {theme:"filled_black", size:"large", shape:"pill", text:"continue_with", width:360});
+}
+window.addEventListener("load", initGoogleSignIn);
