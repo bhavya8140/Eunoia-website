@@ -157,7 +157,7 @@ $("manageChannel").onclick=async()=>{
     if(action.trim().toLowerCase()==="add"){
       const email=prompt("Enter the exact email address registered to their Eunoia account (email only; usernames are not accepted).");if(!email)return;
       const normalizedEmail=email.trim().toLowerCase();
-      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)){
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)){
         notice("Enter a valid email address registered to their Eunoia account.",true);return;
       }
       await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members",{method:"POST",body:JSON.stringify({email:normalizedEmail})});
