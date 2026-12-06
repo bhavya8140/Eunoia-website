@@ -126,6 +126,7 @@ async function startDirectMessage(){
 }
 $("newDirect").onclick=startDirectMessage;
 $("newDmInline").onclick=startDirectMessage;
+$("emptyNewDm").onclick=startDirectMessage;
 $("messageForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("messageInput"),content=input.value.trim();if(!content||!state.activeConversation)return;try{if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(content);else await api("/conversations/"+encodeURIComponent(state.activeConversation)+"/messages",{method:"POST",body:JSON.stringify({content})});input.value="";}catch(err){notice(err.message,true);}});
 $("analysisToggle").addEventListener("change",async e=>{try{const pref=await api("/privacy/preferences");await api("/privacy/preferences",{method:"PUT",body:JSON.stringify({analysis_enabled:e.target.checked,retention_days:pref.retention_days||30})});state.analysisEnabled=e.target.checked;notice(e.target.checked?"Private AI assistance enabled.":"Private AI assistance disabled.");}catch(err){e.target.checked=!e.target.checked;notice(err.message,true);}});
 $("rewriteButton").onclick=async()=>{
