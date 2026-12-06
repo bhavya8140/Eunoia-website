@@ -23,7 +23,7 @@ function showAuth(mode="login"){
   $("authView").hidden=false;$("workspaceView").hidden=true;
   $("authTitle").textContent=mode==="register"?"Create your Eunoia account":"Welcome back";$("authNotice").className="notice";
   $("authSubtitle").textContent=mode==="register"?"A shared account for your Eunoia web and mobile app.":"Sign in to continue to your workspace.";
-  $("registerFields").hidden=mode!=="register";$("displayName").required=mode==="register";$("username").required=mode==="register";$("email").type="email";$("email").autocomplete="email";$("password").autocomplete=mode==="register"?"new-password":"current-password";
+  $("registerFields").hidden=mode!=="register";$("displayName").required=mode==="register";$("username").required=mode==="register";$("email").type=mode==="register"?"email":"text";$("email").autocomplete=mode==="register"?"email":"username";$("password").autocomplete=mode==="register"?"new-password":"current-password";
   $("authSubmit").textContent=mode==="register"?"Create account":"Sign in";
   $("authSwitch").innerHTML=mode==="register"?'Already have an account? <button type="button" class="link-button" id="switchAuth">Sign in</button>':'New to Eunoia? <button type="button" class="link-button" id="switchAuth">Create account</button>';
   $("switchAuth").onclick=()=>showAuth(mode==="register"?"login":"register");
