@@ -155,8 +155,12 @@ $("manageChannel").onclick=async()=>{
     const action=prompt("CHANNEL MEMBERS\n"+summary+"\n\nType ADD to invite by account email, REMOVE to remove a member, or Cancel.");
     if(!action)return;
     if(action.trim().toLowerCase()==="add"){
-      const email=prompt("Enter the email address used by their Eunoia account");if(!email)return;
-      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members",{method:"POST",body:JSON.stringify({email:email.trim()})});
+      const email=prompt("Enter the exact email address registered to their Eunoia account (email only; usernames are not accepted).");if(!email)return;
+      const normalizedEmail=email.trim().toLowerCase();
+      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)){
+        notice("Enter a valid email address registered to their Eunoia account.",true);return;
+      }
+      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members",{method:"POST",body:JSON.stringify({email:normalizedEmail})});
       notice("Member added to #"+channel.name+".");return;
     }
     if(action.trim().toLowerCase()==="remove"){
