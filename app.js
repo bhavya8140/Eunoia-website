@@ -115,9 +115,13 @@ async function startDirectMessage(){
   if(!username?.trim())return;
   try{
     const matches=await api("/auth/users/search?q="+encodeURIComponent(username.trim()));
-    const exact=matches.find(u=>u.username.toLowerCase()===username.trim().toLowerCase());
-    const chosen=exact;
-    if(!chosen){notice(matches.length?"Enter the exact Eunoia username shown in search results.":"No Eunoia user found. Check the username and try again.",true);return;}
+    let chosen=matches.find(u=>u.username.toLowerCase()===username.trim().toLowerCase());
+    if(!chosen&&matches.length){
+      const options=matches.map(u=>"@"+u.username+" — "+(u.display_name||u.username)).join("\\n");
+      const pick=prompt("Matching Eunoia accounts:\\n"+options+"\\n\\nEnter the exact username to message");
+      if(pick)chosen=matches.find(u=>u.username.toLowerCase()===pick.trim().replace(/^@/,"").toLowerCase());
+    }
+    if(!chosen){notice("No exact Eunoia username selected. No conversation was created.",true);return;}
     const conversation=await api("/conversations/direct",{method:"POST",body:JSON.stringify({username:chosen.username})});
     state.conversations=await api("/conversations");renderDirects();
     state.activeChannelId=null;
