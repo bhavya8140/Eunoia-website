@@ -2,8 +2,8 @@ const API = "https://eunoia-backend-nz6a.onrender.com";
 const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, socket: null, messages: [], analysisEnabled: false };
 const $ = (id) => document.getElementById(id);
 const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function notice(message, error=false){const el=$("notice");el.textContent=message;el.className="notice show"+(error?" error":"");}
-function clearNotice(){$("notice").className="notice";}
+function notice(message, error=false){const el=$("workspaceView").hidden ? $("authNotice") : $("appNotice");el.textContent=message;el.className="notice show"+(error?" error":"");}
+function clearNotice(){$("authNotice").className="notice";$("appNotice").className="notice-area notice";}
 function saveTokens(data){state.token=data.access_token;state.refresh=data.refresh_token;localStorage.setItem("eunoia_access",state.token);localStorage.setItem("eunoia_refresh",state.refresh);}
 function clearSession(){state.token=state.refresh=null;state.user=null;localStorage.removeItem("eunoia_access");localStorage.removeItem("eunoia_refresh");if(state.socket)state.socket.close();state.socket=null;}
 async function api(path, options={}) {
@@ -21,9 +21,9 @@ async function api(path, options={}) {
 }
 function showAuth(mode="login"){
   $("authView").hidden=false;$("workspaceView").hidden=true;
-  $("authTitle").textContent=mode==="register"?"Create your Eunoia account":"Welcome back";
+  $("authTitle").textContent=mode==="register"?"Create your Eunoia account":"Welcome back";$("authNotice").className="notice";
   $("authSubtitle").textContent=mode==="register"?"A shared account for your Eunoia web and mobile app.":"Sign in to continue to your workspace.";
-  $("registerFields").hidden=mode!=="register";
+  $("registerFields").hidden=mode!=="register";$("displayName").required=mode==="register";$("username").required=mode==="register";$("email").type="email";$("email").autocomplete="email";$("password").autocomplete=mode==="register"?"new-password":"current-password";
   $("authSubmit").textContent=mode==="register"?"Create account":"Sign in";
   $("authSwitch").innerHTML=mode==="register"?'Already have an account? <button type="button" class="link-button" id="switchAuth">Sign in</button>':'New to Eunoia? <button type="button" class="link-button" id="switchAuth">Create account</button>';
   $("switchAuth").onclick=()=>showAuth(mode==="register"?"login":"register");
