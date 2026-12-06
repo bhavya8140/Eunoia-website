@@ -65,7 +65,7 @@ async function openChannel(channelId){
 }
 async function openConversation(id,title){
   if(state.socket){state.socket.close();state.socket=null;}
-  state.activeConversation=id;$("conversationTitle").textContent=title;$("conversationSubtitle").textContent="Messages are shared with conversation members";
+  state.activeConversation=id;$("conversationTitle").textContent=title;$("chatTitle").textContent=title;$("conversationSubtitle").textContent="Messages are shared with conversation members";
   $("emptyState").hidden=true;$("chatPanel").hidden=false;$("messageList").innerHTML='<p class="muted">Loading conversation…</p>';
   try{
     state.messages=await api("/conversations/"+encodeURIComponent(id)+"/messages?limit=100");
@@ -97,7 +97,7 @@ $("authForm").addEventListener("submit",async e=>{
   try{
     if(mode==="register"){
       await api("/auth/register",{method:"POST",noRefresh:true,body:JSON.stringify({email,username:$("username").value.trim(),display_name:$("displayName").value.trim(),password})});
-      notice("Account created. Sign in with your new credentials.");showAuth("login");$("email").value=email;$("password").value="";
+      showAuth("login");$("email").value=email;$("password").value="";notice("Account created. Sign in with your new credentials.");
     }else{
       const data=await api("/auth/login",{method:"POST",noRefresh:true,body:JSON.stringify({username_or_email:email,password})});
       saveTokens(data);await boot();
