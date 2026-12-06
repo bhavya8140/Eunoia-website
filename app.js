@@ -116,8 +116,8 @@ async function startDirectMessage(){
   try{
     const matches=await api("/auth/users/search?q="+encodeURIComponent(username.trim()));
     const exact=matches.find(u=>u.username.toLowerCase()===username.trim().toLowerCase());
-    const chosen=exact||matches[0];
-    if(!chosen){notice("No Eunoia user found. Check the username and try again.",true);return;}
+    const chosen=exact;
+    if(!chosen){notice(matches.length?"Enter the exact Eunoia username shown in search results.":"No Eunoia user found. Check the username and try again.",true);return;}
     const conversation=await api("/conversations/direct",{method:"POST",body:JSON.stringify({username:chosen.username})});
     state.conversations=await api("/conversations");renderDirects();
     state.activeChannelId=null;
