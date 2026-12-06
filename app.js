@@ -1,5 +1,5 @@
 const API = "https://eunoia-backend-nz6a.onrender.com";
-const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, socket: null, messages: [], analysisEnabled: false };
+const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, activeChannelId: null, socket: null, messages: [], analysisEnabled: false };
 const $ = (id) => document.getElementById(id);
 const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function notice(message, error=false){const el=$("workspaceView").hidden ? $("authNotice") : $("appNotice");el.textContent=message;el.className="notice show"+(error?" error":"");}
@@ -59,11 +59,14 @@ function renderDirects(){
   $("directList").querySelectorAll("button").forEach(b=>b.onclick=()=>openConversation(b.dataset.id,b.dataset.title||"Direct message"));
 }
 async function openChannel(channelId){
+  state.activeChannelId=channelId;
   const c=state.channels.find(x=>x.id===channelId);const conv=state.conversations.find(x=>x.channel_id===channelId);
   if(!conv){notice("This channel has no conversation attached yet.",true);return;}
   await openConversation(conv.id,"# "+(c?.name||conv.title||"channel"));
 }
 async function openConversation(id,title){
+  $("manageChannel").hidden=!state.activeChannelId;
+  $("deleteChannel").hidden=!state.activeChannelId;
   if(state.socket){state.socket.close();state.socket=null;}
   state.activeConversation=id;$("conversationTitle").textContent=title;$("chatTitle").textContent=title;$("conversationSubtitle").textContent="Messages are shared with conversation members";
   $("emptyState").hidden=true;$("chatPanel").hidden=false;$("messageList").innerHTML='<p class="muted">Loading conversation…</p>';
@@ -107,12 +110,74 @@ $("authForm").addEventListener("submit",async e=>{
 $("signOut").onclick=async()=>{try{if(state.refresh)await api("/auth/logout",{method:"POST",body:JSON.stringify({refresh_token:state.refresh})});}catch{}clearSession();showAuth("login");};
 $("newWorkspace").onclick=async()=>{const name=prompt("Workspace name");if(!name)return;try{const w=await api("/workspaces",{method:"POST",body:JSON.stringify({name})});state.activeWorkspace=w.id;await loadWorkspace();notice("Workspace created.");}catch(e){notice(e.message,true);}};
 $("newChannel").onclick=async()=>{if(!state.activeWorkspace){notice("Create or select a workspace first.",true);return;}const name=prompt("Channel name (letters, numbers, _ or -)");if(!name)return;try{await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels",{method:"POST",body:JSON.stringify({name})});await loadWorkspace();notice("Channel created.");}catch(e){notice(e.message,true);}};
-$("newDirect").onclick=async()=>{const username=prompt("Enter the Eunoia username");if(!username)return;try{const c=await api("/conversations/direct",{method:"POST",body:JSON.stringify({username})});state.conversations=await api("/conversations");renderDirects();await openConversation(c.id,"Direct message · "+username);}catch(e){notice(e.message,true);}};
+async function startDirectMessage(){
+  const username=prompt("Enter the Eunoia username of the person you want to message");
+  if(!username?.trim())return;
+  try{
+    const matches=await api("/auth/users/search?q="+encodeURIComponent(username.trim()));
+    const exact=matches.find(u=>u.username.toLowerCase()===username.trim().toLowerCase());
+    const chosen=exact||matches[0];
+    if(!chosen){notice("No Eunoia user found. Check the username and try again.",true);return;}
+    const conversation=await api("/conversations/direct",{method:"POST",body:JSON.stringify({username:chosen.username})});
+    state.conversations=await api("/conversations");renderDirects();
+    state.activeChannelId=null;
+    await openConversation(conversation.id,"Direct message · "+(chosen.display_name||chosen.username));
+  }catch(e){notice(e.message,true);}
+}
+$("newDirect").onclick=startDirectMessage;
+$("newDmInline").onclick=startDirectMessage;
 $("messageForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("messageInput"),content=input.value.trim();if(!content||!state.activeConversation)return;try{if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(content);else await api("/conversations/"+encodeURIComponent(state.activeConversation)+"/messages",{method:"POST",body:JSON.stringify({content})});input.value="";}catch(err){notice(err.message,true);}});
 $("analysisToggle").addEventListener("change",async e=>{try{const pref=await api("/privacy/preferences");await api("/privacy/preferences",{method:"PUT",body:JSON.stringify({analysis_enabled:e.target.checked,retention_days:pref.retention_days||30})});state.analysisEnabled=e.target.checked;notice(e.target.checked?"Private AI assistance enabled.":"Private AI assistance disabled.");}catch(err){e.target.checked=!e.target.checked;notice(err.message,true);}});
-$("rewriteButton").onclick=async()=>{if(!state.analysisEnabled){notice("Enable private AI assistance in your privacy settings first.",true);return;}const text=$("messageInput").value.trim();if(!text){notice("Write a draft first.",true);return;}try{const r=await api("/intelligence/rewrite",{method:"POST",body:JSON.stringify({text,tone:"calm"})});$("messageInput").value=r.rewritten_text;}catch(e){notice(e.message,true);}};
+$("rewriteButton").onclick=async()=>{
+  if(!state.analysisEnabled){notice("To use Rewrite, first enable Private AI assistance in the left sidebar. This is an explicit opt-in.",true);return;}
+  const text=$("messageInput").value.trim();
+  if(!text){notice("Write a draft first, then choose Rewrite.",true);return;}
+  const button=$("rewriteButton");button.disabled=true;button.textContent="Rewriting…";
+  try{
+    const r=await api("/intelligence/rewrite",{method:"POST",body:JSON.stringify({text,tone:$("rewriteTone").value})});
+    $("messageInput").value=r.rewritten_text;notice("Draft rewritten. Review it before sending.");
+  }catch(e){
+    notice(e.message.includes("configuration")||e.message.includes("unavailable")
+      ? "Rewrite service is not configured on the backend yet. The backend needs its GROQ_API_KEY environment variable."
+      : e.message,true);
+  }finally{button.disabled=false;button.textContent="Rewrite";}
+};
+$("manageChannel").onclick=async()=>{
+  const channel=state.channels.find(x=>x.id===state.activeChannelId);if(!channel||!state.activeWorkspace)return;
+  try{
+    const members=await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members");
+    const summary=members.map(m=>(m.display_name||m.username)+" (@"+m.username+")").join("\n")||"No members";
+    const action=prompt("CHANNEL MEMBERS\n"+summary+"\n\nType ADD to invite by account email, REMOVE to remove a member, or Cancel.");
+    if(!action)return;
+    if(action.trim().toLowerCase()==="add"){
+      const email=prompt("Enter the email address used by their Eunoia account");if(!email)return;
+      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members",{method:"POST",body:JSON.stringify({email:email.trim()})});
+      notice("Member added to #"+channel.name+".");return;
+    }
+    if(action.trim().toLowerCase()==="remove"){
+      const username=prompt("Enter the exact username to remove");if(!username)return;
+      const member=members.find(m=>m.username.toLowerCase()===username.trim().toLowerCase());
+      if(!member){notice("That username is not in this channel.",true);return;}
+      if(!confirm("Remove @"+member.username+" from #"+channel.name+"?"))return;
+      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members/"+encodeURIComponent(member.id),{method:"DELETE"});
+      notice("Member removed.");return;
+    }
+    notice("No changes made.");
+  }catch(e){notice(e.message,true);}
+};
+$("deleteChannel").onclick=async()=>{
+  const channel=state.channels.find(x=>x.id===state.activeChannelId);if(!channel||!state.activeWorkspace)return;
+  if(!confirm("Permanently delete #"+channel.name+" and its messages? This cannot be undone."))return;
+  try{
+    await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id),{method:"DELETE"});
+    state.activeChannelId=null;state.activeConversation=null;
+    $("chatPanel").hidden=true;$("emptyState").hidden=false;
+    state.conversations=await api("/conversations");await selectWorkspace(state.activeWorkspace,false);
+    $("conversationTitle").textContent="Channel deleted";notice("Channel deleted.");
+  }catch(e){notice(e.message,true);}
+};
 $("refreshButton").onclick=()=>loadWorkspace().catch(e=>notice(e.message,true));
-$("homeLink").onclick=()=>{if(state.socket)state.socket.close();state.activeConversation=null;$("chatPanel").hidden=true;$("emptyState").hidden=false;};
+$("homeLink").onclick=()=>{if(state.socket)state.socket.close();state.activeConversation=null;state.activeChannelId=null;$("manageChannel").hidden=true;$("deleteChannel").hidden=true;$("chatPanel").hidden=true;$("emptyState").hidden=false;};
 showAuth("login");
 if(state.token)boot();
 
@@ -128,7 +193,7 @@ async function handleGoogleCredential(response) {
 }
 function initGoogleSignIn() {
   if (!window.google?.accounts?.id || !$("googleButton")) return;
-  window.google.accounts.id.initialize({client_id:GOOGLE_WEB_CLIENT_ID, callback:handleGoogleCredential, auto_select:false});
+  window.google.accounts.id.initialize({client_id:GOOGLE_WEB_CLIENT_ID, callback:handleGoogleCredential, auto_select:false, cancel_on_tap_outside:true});
   window.google.accounts.id.renderButton($("googleButton"), {theme:"filled_black", size:"large", shape:"pill", text:"continue_with", width:360});
 }
 window.addEventListener("load", initGoogleSignIn);
