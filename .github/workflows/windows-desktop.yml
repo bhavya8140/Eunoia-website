@@ -9,7 +9,7 @@ on:
       - ".github/workflows/windows-desktop.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -39,3 +39,16 @@ jobs:
           path: windows-app/dist/*.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public Windows download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.0.0
+          name: Eunoia for Windows v1.0.0
+          body: |
+            Eunoia desktop installer for Windows 10 and Windows 11 (64-bit).
+
+            Download the Eunoia-Setup-1.0.0.exe asset below and run it to install Eunoia.
+          files: windows-app/dist/*.exe
+          overwrite_files: true
+          make_latest: true
