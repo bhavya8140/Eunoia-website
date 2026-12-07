@@ -6,17 +6,40 @@ function notice(message, error=false){const el=$("workspaceView").hidden ? $("au
 function clearNotice(){$("authNotice").className="notice";$("appNotice").className="notice-area notice";}
 function saveTokens(data){state.token=data.access_token;state.refresh=data.refresh_token;localStorage.setItem("eunoia_access",state.token);localStorage.setItem("eunoia_refresh",state.refresh);}
 function clearSession(){state.token=state.refresh=null;state.user=null;localStorage.removeItem("eunoia_access");localStorage.removeItem("eunoia_refresh");if(state.socket)state.socket.close();state.socket=null;}
+let refreshInFlight=null;
+async function refreshSession(){
+  if(!refreshInFlight){
+    refreshInFlight=(async()=>{
+      if(!state.refresh) throw new Error("No refresh session is available. Please sign in again.");
+      const response=await fetch(API+"/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh_token:state.refresh})});
+      const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch{data={detail:raw};}
+      if(!response.ok){
+        if(response.status===401||response.status===403) clearSession();
+        const error=new Error(data.detail||data.message||("Session refresh failed ("+response.status+")"));
+        error.status=response.status;
+        throw error;
+      }
+      saveTokens(data);
+      return state.token;
+    })().finally(()=>{refreshInFlight=null;});
+  }
+  return refreshInFlight;
+}
 async function api(path, options={}) {
   const headers={"Content-Type":"application/json",...(options.headers||{})};
   if(state.token) headers.Authorization="Bearer "+state.token;
   let response=await fetch(API+path,{...options,headers});
   if(response.status===401 && state.refresh && !options.noRefresh){
-    const refreshed=await fetch(API+"/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh_token:state.refresh})});
-    if(refreshed.ok){saveTokens(await refreshed.json());headers.Authorization="Bearer "+state.token;response=await fetch(API+path,{...options,headers});}
-    else clearSession();
+    await refreshSession();
+    headers.Authorization="Bearer "+state.token;
+    response=await fetch(API+path,{...options,headers});
   }
   const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch{data={detail:raw};}
-  if(!response.ok) throw new Error(data.detail||data.message||("Request failed ("+response.status+")"));
+  if(!response.ok){
+    const error=new Error(data.detail||data.message||("Request failed ("+response.status+")"));
+    error.status=response.status;
+    throw error;
+  }
   return data;
 }
 function showAuth(mode="login"){
@@ -171,16 +194,28 @@ async function loadInsights(){
     // Backfill once after consent becomes shared, even when older insight
     // rows exist. This catches messages sent while another member had AI off.
     if(data.sharing_status==="shared"&&!state.insightsBackfillRequested[conversationId]){
-      state.insightsBackfillRequested[conversationId]=true;
-      await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/analyze-recent",{method:"POST"});
+      const backfill=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/analyze-recent",{method:"POST"});
       if(state.activeConversation!==conversationId)return;
+      // Only mark the backfill complete when it actually analyzed messages,
+      // or when there are no messages to analyze. Failed/empty attempts can retry.
+      state.insightsBackfillRequested[conversationId]=
+        Number(backfill.analyzed_count||0)>0 || Number(backfill.records_available||0)===0;
+      if(backfill.sharing_status==="awaiting_member_consent"){
+        renderInsights(null,"awaiting_member_consent");
+        return;
+      }
       const refreshed=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/history?limit=10");
       if(refreshed.sharing_status==="awaiting_member_consent"){
+        state.insightsBackfillRequested[conversationId]=false;
         renderInsights(null,"awaiting_member_consent");
         return;
       }
       records=refreshed.records||[];
-      if(!records.length){renderInsights(null,refreshed.sharing_status||"shared");return;}
+      if(!records.length){
+        renderInsights(null,refreshed.sharing_status||"shared");
+        if(Number(backfill.records_available||0)>0) state.insightsBackfillRequested[conversationId]=false;
+        return;
+      }
       renderInsights(records[0],refreshed.sharing_status||"shared");
       return;
     }
@@ -188,7 +223,9 @@ async function loadInsights(){
     renderInsights(records[0],data.sharing_status||"shared");
   }catch(e){
     if(state.activeConversation!==conversationId)return;
-    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
+    state.insightsBackfillRequested[conversationId]=false;
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p><button type="button" class="insights-refresh" id="retryInsights">Try again</button>';
+    $("retryInsights").onclick=()=>loadInsights();
   }
 }
 async function boot(){
@@ -199,7 +236,13 @@ async function boot(){
     $("authView").hidden=true;$("workspaceView").hidden=false;clearNotice();
     const pref=await api("/privacy/preferences");state.analysisEnabled=!!pref.analysis_enabled;$("analysisToggle").checked=state.analysisEnabled;
     await loadWorkspace();
-  }catch(e){clearSession();showAuth("login");}
+  }catch(e){
+    if(e.status===401||!state.token){
+      clearSession();showAuth("login");
+    }else{
+      notice("Connection could not be refreshed. Your saved session is still available; check the connection and try Refresh again.",true);
+    }
+  }
 }
 $("authForm").addEventListener("submit",async e=>{
   e.preventDefault();clearNotice();const mode=e.currentTarget.dataset.mode;
