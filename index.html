@@ -10,6 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="eunoia-icon.svg" type="image/svg+xml" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Eunoia" />
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -19,7 +24,7 @@
     <nav id="navLinks">
       <a href="#philosophy">Philosophy</a><a href="#intelligence">Intelligence</a><a href="#features">Features</a><a href="#privacy">Privacy</a>
     </nav>
-    <div class="nav-actions"><a class="download-trigger" id="androidDownload" href="https://br-old-block-a14irx4x.storage.c-1.ap-southeast-1.aws.neon.tech/eunoia-downloads/app-release.apk" aria-label="Download Eunoia Android app">Download</a></div><a class="signin-link" href="app.html">Login</a><a class="button button-small" href="app.html">Explore Eunoia <span>↗</span></a></div>
+    <div class="nav-actions"><button class="download-trigger" id="openInstallChooser" type="button" aria-haspopup="dialog" aria-controls="installChooser">Download</button></div><a class="signin-link" href="app.html">Login</a><a class="button button-small" href="app.html">Explore Eunoia <span>↗</span></a></div>
   </header>
 
   <main id="top">
@@ -91,21 +96,47 @@
   </main>
 
   <footer class="footer"><a class="brand" href="#top"><span class="brand-mark">e</span><span>eunoia</span></a><span>Thoughtful communication, made possible.</span><div><a href="#privacy">Privacy</a><a href="app.html">Login</a><span>© 2026 Eunoia</span></div></footer>
-  <aside id="installHelp" role="status" aria-live="polite" hidden style="position:fixed;z-index:1000;left:50%;bottom:24px;transform:translateX(-50%);width:min(92vw,460px);padding:20px 22px;background:#17151d;border:1px solid #51485f;border-radius:16px;box-shadow:0 18px 60px #0009;color:#f5f1fa;font:14px/1.55 'DM Sans',sans-serif">
-    <button id="closeInstallHelp" type="button" aria-label="Close" style="float:right;background:transparent;border:0;color:#c9bdd8;font-size:22px;cursor:pointer">×</button>
-    <strong style="display:block;font:600 16px 'Manrope',sans-serif;margin:0 28px 7px 0">Your Eunoia download has started</strong>
-    <span>When Chrome finishes downloading, tap <b>Open</b> in the download notification at the top of your phone. Then tap <b>Install</b>.</span>
-    <span style="display:block;margin-top:8px;color:#c3b7d1">If the notification disappears, open Chrome ⋮ → Downloads and tap <b>Eunoia.apk</b>.</span>
-  </aside>
+  <section id="installChooser" hidden role="dialog" aria-modal="true" aria-labelledby="installTitle" style="position:fixed;inset:0;z-index:1100;background:#050507df;backdrop-filter:blur(12px);display:grid;place-items:center;padding:18px">
+    <div style="width:min(100%,560px);max-height:90vh;overflow:auto;background:#121116;border:1px solid #393341;border-radius:18px;padding:26px;color:#f5f1fa;box-shadow:0 24px 90px #000b;font-family:'DM Sans',sans-serif">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px"><div><div style="font-size:10px;letter-spacing:2px;color:#b9a2e8;font-weight:700">GET EUONIA</div><h2 id="installTitle" style="font:650 25px 'Manrope',sans-serif;margin:9px 0 6px">Choose your installation</h2><p style="margin:0;color:#aaa4b2;font-size:13px;line-height:1.6">Use Eunoia on the device and platform you prefer.</p></div><button id="closeInstallChooser" type="button" aria-label="Close" style="border:0;background:transparent;color:#c9bfd4;font-size:25px;cursor:pointer">×</button></div>
+      <div style="display:grid;gap:10px;margin-top:22px">
+        <button id="webInstallOption" type="button" style="text-align:left;padding:16px;border:1px solid #51465f;border-radius:12px;background:#1c1922;color:#f5f1fa;cursor:pointer"><strong style="display:block;font:600 15px 'Manrope',sans-serif">Web Installation</strong><span style="display:block;margin-top:5px;color:#b8b1c0;font-size:12px;line-height:1.5">Install Eunoia as a web app on supported browsers, or continue in your browser.</span></button>
+        <a id="androidInstallOption" href="https://br-old-block-a14irx4x.storage.c-1.ap-southeast-1.aws.neon.tech/eunoia-downloads/app-release.apk" style="display:block;text-decoration:none;text-align:left;padding:16px;border:1px solid #51465f;border-radius:12px;background:#1c1922;color:#f5f1fa"><strong style="display:block;font:600 15px 'Manrope',sans-serif">Android Installation</strong><span style="display:block;margin-top:5px;color:#b8b1c0;font-size:12px;line-height:1.5">Download the Android APK, then approve the Install prompt from your phone.</span></a>
+        <button id="iphoneInstallOption" type="button" style="text-align:left;padding:16px;border:1px solid #51465f;border-radius:12px;background:#1c1922;color:#f5f1fa;cursor:pointer"><strong style="display:block;font:600 15px 'Manrope',sans-serif">iPhone Installation</strong><span style="display:block;margin-top:5px;color:#b8b1c0;font-size:12px;line-height:1.5">Open Eunoia in Safari and add it to your Home Screen.</span></button>
+      </div>
+      <div id="installFeedback" hidden aria-live="polite" style="margin-top:15px;padding:14px;border-radius:10px;background:#211e29;color:#e6dff0;font-size:13px;line-height:1.65"></div>
+      <p style="margin:16px 0 0;color:#817b89;font-size:11px;line-height:1.5">iPhone installation uses the web app. A native iOS app would require a separate iOS release.</p>
+    </div>
+  </section>
   <script>
     (function () {
-      var downloadLink = document.getElementById('androidDownload');
-      var help = document.getElementById('installHelp');
-      var close = document.getElementById('closeInstallHelp');
-      if (downloadLink && help) downloadLink.addEventListener('click', function () {
-        help.hidden = false;
+      var chooser = document.getElementById('installChooser');
+      var feedback = document.getElementById('installFeedback');
+      var deferredPrompt = null;
+      var open = document.getElementById('openInstallChooser');
+      function show(message) { feedback.innerHTML = message; feedback.hidden = false; }
+      function closeChooser() { chooser.hidden = true; }
+      open.addEventListener('click', function () { chooser.hidden = false; feedback.hidden = true; });
+      document.getElementById('closeInstallChooser').addEventListener('click', closeChooser);
+      chooser.addEventListener('click', function (event) { if (event.target === chooser) closeChooser(); });
+      window.addEventListener('beforeinstallprompt', function (event) { event.preventDefault(); deferredPrompt = event; });
+      document.getElementById('webInstallOption').addEventListener('click', async function () {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          var choice = await deferredPrompt.userChoice;
+          show(choice && choice.outcome === 'accepted' ? 'Eunoia installation was accepted by your browser.' : 'To install later, use your browser menu and choose “Install app” or “Add to Home Screen”.');
+          deferredPrompt = null;
+        } else {
+          show('Open Eunoia in Chrome or Edge and use the browser menu to choose “Install app” or “Add to Home Screen”. On iPhone, use Safari → Share → Add to Home Screen.');
+        }
       });
-      if (close && help) close.addEventListener('click', function () { help.hidden = true; });
+      document.getElementById('iphoneInstallOption').addEventListener('click', function () {
+        show('<strong>Install on iPhone</strong><br>1. Open this website in <strong>Safari</strong>.<br>2. Tap the <strong>Share</strong> button.<br>3. Choose <strong>Add to Home Screen</strong>.<br>4. Tap <strong>Add</strong>.');
+      });
+      document.getElementById('androidInstallOption').addEventListener('click', function () {
+        show('Your APK download is starting. When Chrome finishes, tap <strong>Open</strong> in the download notification, then approve <strong>Install</strong>. Android requires this confirmation for APK files.');
+      });
+      if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
     })();
   </script>
   <script src="script.js"></script>
