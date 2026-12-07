@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "windows-app/**"
+      - "eunoia-icon.svg"
       - ".github/workflows/windows-desktop.yml"
 
 permissions:
@@ -29,6 +30,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Generate official Eunoia Windows icon
+        run: |
+          npm install --no-save sharp
+          node -e "const fs=require('fs');const sharp=require('sharp');(async()=>{const png=await sharp('../eunoia-icon.svg').resize(256,256).png().toBuffer();const h=Buffer.alloc(22);h.writeUInt16LE(0,0);h.writeUInt16LE(1,2);h.writeUInt16LE(1,4);h.writeUInt8(0,6);h.writeUInt8(0,7);h.writeUInt8(0,8);h.writeUInt8(0,9);h.writeUInt16LE(1,10);h.writeUInt16LE(32,12);h.writeUInt32LE(png.length,14);h.writeUInt32LE(22,18);fs.writeFileSync('eunoia-icon.ico',Buffer.concat([h,png]));})();"
+
       - name: Build Windows installer
         run: npm run dist
 
@@ -43,12 +49,12 @@ jobs:
       - name: Publish public Windows download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-v1.0.0
-          name: Eunoia for Windows v1.0.0
+          tag_name: windows-v1.0.1
+          name: Eunoia for Windows v1.0.1
           body: |
             Eunoia desktop installer for Windows 10 and Windows 11 (64-bit).
 
-            Download the Eunoia-Setup-1.0.0.exe asset below and run it to install Eunoia.
+            Download the Eunoia-Setup-1.0.1.exe asset below and run it to install Eunoia.
           files: windows-app/dist/*.exe
           overwrite_files: true
           make_latest: true
