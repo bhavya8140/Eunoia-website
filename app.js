@@ -124,11 +124,12 @@ function renderInsights(latest, intervention){
 }
 async function loadInsights(){
   const panel=$("insightsPanel");
-  if(!state.analysisEnabled||!state.activeConversation){panel.hidden=true;return;}
+  const conversationId=state.activeConversation;
+  if(!state.analysisEnabled||!conversationId){panel.hidden=true;return;}
   panel.hidden=false;
   panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">Checking recent conversation…</p>';
   try{
-    const data=await api("/intelligence/conversations/"+encodeURIComponent(state.activeConversation)+"/history?limit=10");
+    const data=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/history?limit=10");
     const records=data.records||[];
     if(!records.length){renderInsights(null,null);return;}
     const latest=records[0];
@@ -137,7 +138,7 @@ async function loadInsights(){
       try{intervention=await api("/intelligence/messages/"+encodeURIComponent(latest.message_id)+"/suggestion");}
       catch(e){intervention=null;}
     }
-    if(state.activeConversation)renderInsights(latest,intervention);
+    if(state.activeConversation===conversationId)renderInsights(latest,intervention);
   }catch(e){
     panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
   }
