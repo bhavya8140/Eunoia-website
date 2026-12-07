@@ -75,14 +75,71 @@ async function openConversation(id,title){
     renderMessages();
     const wsUrl=API.replace(/^http/,"ws")+"/ws/conversations/"+encodeURIComponent(id)+"?token="+encodeURIComponent(state.token);
     state.socket=new WebSocket(wsUrl);
-    state.socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==="analysis_ready")return;if(m.id&&!state.messages.some(x=>x.id===m.id)){state.messages.push(m);renderMessages();}};
+    state.socket.onmessage=e=>{
+      const m=JSON.parse(e.data);
+      if(m.type==="analysis_ready"){
+        if(m.user_id===state.user?.id)loadInsights();
+        return;
+      }
+      if(m.id&&!state.messages.some(x=>x.id===m.id)){state.messages.push(m);renderMessages();}
+    };
     state.socket.onclose=()=>{};
+    await loadInsights();
   }catch(e){notice(e.message,true);}
 }
 function renderMessages(){
   const list=$("messageList");
-  list.innerHTML=state.messages.map(m=>'<article class="chat-message '+(m.sender_id===state.user?.id?'mine':'')+'"><div class="message-author">'+(m.sender_id===state.user?.id?'You':'Member')+' <time>'+new Date(m.created_at).toLocaleString()+'</time></div><p>'+esc(m.content)+'</p></article>').join("")||'<p class="muted">No messages yet. Start the conversation.</p>';
+  list.innerHTML=state.messages.map(m=>{
+    const mine=m.sender_id===state.user?.id;
+    const author=mine?"You":(m.sender_display_name||m.display_name||m.sender_username||m.username||"Member");
+    return '<article class="chat-message '+(mine?'mine':'')+'"><div class="message-author">'+esc(author)+' <time>'+new Date(m.created_at).toLocaleString()+'</time></div><p>'+esc(m.content)+'</p></article>';
+  }).join("")||'<p class="muted">No messages yet. Start the conversation.</p>';
   list.scrollTop=list.scrollHeight;
+}
+function renderInsights(latest, intervention){
+  const panel=$("insightsPanel");
+  if(!state.analysisEnabled){panel.hidden=true;return;}
+  panel.hidden=false;
+  if(!latest){
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">No analysis is available yet. Send a message with Private AI assistance enabled to begin.</p>';
+    return;
+  }
+  const analysis=latest.analysis||{};
+  const context=analysis.conversation_context||{};
+  const level=esc(latest.tension_level||analysis.tension_level||"unknown");
+  const score=Number(latest.tension_score??analysis.tension_score??0);
+  const trend=esc(context.trend||"insufficient history").replaceAll("_"," ");
+  const suggestion=intervention?.intervention||analysis.private_intervention||{};
+  const suggestionText=suggestion.suggestion_available?suggestion.suggestion:"";
+  const reason=suggestion.reason||"";
+  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU · NOT SHARED</span><strong>Conversation insights</strong></div><div class="insights-score"><b>'+esc(score)+'/100</b><span>'+level+' tension</span></div></div>'+
+    '<div class="insights-meta"><span>Trend: '+trend+'</span><span>Context adjustment: '+esc(analysis.contextual_adjustment??context.contextual_adjustment??0)+'</span></div>'+
+    '<p class="insights-explanation">'+esc(context.explanation||"Analysis is based on the current message and available conversation context.")+'</p>'+
+    (context.possible_escalation?'<p class="insights-warning">Possible escalation detected. Consider pausing before replying.</p>':'')+
+    (suggestionText?'<div class="insights-suggestion"><span>PRIVATE DE-ESCALATION SUGGESTION</span><p>'+esc(suggestionText)+'</p><small>'+esc(reason)+'</small></div>':
+      '<p class="insights-muted">'+esc(reason||"No separate de-escalation suggestion is needed for this message.")+'</p>')+
+    '<button type="button" class="insights-refresh" id="refreshInsights">Refresh insights</button>';
+  $("refreshInsights").onclick=()=>loadInsights();
+}
+async function loadInsights(){
+  const panel=$("insightsPanel");
+  if(!state.analysisEnabled||!state.activeConversation){panel.hidden=true;return;}
+  panel.hidden=false;
+  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">Checking recent conversation…</p>';
+  try{
+    const data=await api("/intelligence/conversations/"+encodeURIComponent(state.activeConversation)+"/history?limit=10");
+    const records=data.records||[];
+    if(!records.length){renderInsights(null,null);return;}
+    const latest=records[0];
+    let intervention=null;
+    if(latest.message_id){
+      try{intervention=await api("/intelligence/messages/"+encodeURIComponent(latest.message_id)+"/suggestion");}
+      catch(e){intervention=null;}
+    }
+    if(state.activeConversation)renderInsights(latest,intervention);
+  }catch(e){
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
+  }
 }
 async function boot(){
   try{
@@ -132,7 +189,7 @@ $("newDirect").onclick=startDirectMessage;
 $("newDmInline").onclick=startDirectMessage;
 $("emptyNewDm").onclick=startDirectMessage;
 $("messageForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("messageInput"),content=input.value.trim();if(!content||!state.activeConversation)return;try{if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(content);else await api("/conversations/"+encodeURIComponent(state.activeConversation)+"/messages",{method:"POST",body:JSON.stringify({content})});input.value="";}catch(err){notice(err.message,true);}});
-$("analysisToggle").addEventListener("change",async e=>{try{const pref=await api("/privacy/preferences");await api("/privacy/preferences",{method:"PUT",body:JSON.stringify({analysis_enabled:e.target.checked,retention_days:pref.retention_days||30})});state.analysisEnabled=e.target.checked;notice(e.target.checked?"Private AI assistance enabled.":"Private AI assistance disabled.");}catch(err){e.target.checked=!e.target.checked;notice(err.message,true);}});
+$("analysisToggle").addEventListener("change",async e=>{try{const pref=await api("/privacy/preferences");await api("/privacy/preferences",{method:"PUT",body:JSON.stringify({analysis_enabled:e.target.checked,retention_days:pref.retention_days||30})});state.analysisEnabled=e.target.checked;if(state.analysisEnabled)loadInsights();else $("insightsPanel").hidden=true;notice(e.target.checked?"Private AI assistance enabled.":"Private AI assistance disabled.");}catch(err){e.target.checked=!e.target.checked;notice(err.message,true);}});
 $("rewriteButton").onclick=async()=>{
   if(!state.analysisEnabled){notice("To use Rewrite, first enable Private AI assistance in the left sidebar. This is an explicit opt-in.",true);return;}
   const text=$("messageInput").value.trim();
