@@ -1,5 +1,5 @@
-const CACHE_NAME = 'eunoia-web-v6';
-const APP_SHELL = ['./', './index.html', './app.html', './styles.css', './script.js', './app.js', './manifest.webmanifest', './eunoia-icon.svg'];
+const CACHE_NAME = 'eunoia-web-v7';
+const APP_SHELL = ['./', './index.html', './app.html', './styles.css', './script.js', './app.js?v=20261208-shared-insights-1', './manifest.webmanifest', './eunoia-icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
@@ -17,6 +17,19 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Always fetch the live workspace script first; stale cached app logic caused
+  // old usernames and missing insight panels in installed laptop clients.
+  if (url.pathname.endsWith('/app.js')) {
+    event.respondWith(fetch(event.request).then(response => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+      }
+      return response;
+    }).catch(() => caches.match(event.request)));
+    return;
+  }
 
   // Always check the network first for page navigations so download links cannot remain stale.
   if (event.request.mode === 'navigate') {

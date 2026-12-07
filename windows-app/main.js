@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require("electron");
+const { app, BrowserWindow, shell, session } = require("electron");
 const path = require("path");
 
 const APP_URL = "https://eunoia-website.onrender.com";
@@ -40,7 +40,13 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // Clear only service-worker/cache-storage data so the desktop shell cannot
+  // keep an obsolete workspace bundle. Login tokens in localStorage remain.
+  await session.defaultSession.clearStorageData({
+    storages: ["serviceworkers", "cachestorage"]
+  });
+  await session.defaultSession.clearCache();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
