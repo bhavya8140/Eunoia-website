@@ -1,6 +1,8 @@
 const { app, BrowserWindow, shell } = require("electron");
+const path = require("path");
 
 const APP_URL = "https://eunoia-website.onrender.com";
+const LOGIN_URL = `${APP_URL}/app.html`;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -9,6 +11,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: "Eunoia",
+    icon: path.join(__dirname, "eunoia-icon.ico"),
     backgroundColor: "#09090b",
     autoHideMenuBar: true,
     webPreferences: {
@@ -18,7 +21,7 @@ function createWindow() {
     }
   });
 
-  win.loadURL(APP_URL);
+  win.loadURL(LOGIN_URL);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://accounts.google.com/") ||
