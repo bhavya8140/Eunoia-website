@@ -177,7 +177,7 @@ async function loadInsights(){
     panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
   }
 }
-async function boot(){async function boot(){
+async function boot(){
   try{
     state.user=await api("/auth/me");
     $("userName").textContent=state.user.display_name||state.user.username;
