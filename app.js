@@ -1,5 +1,5 @@
 const API = "https://eunoia-backend-nz6a.onrender.com";
-const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, activeChannelId: null, socket: null, messages: [], analysisEnabled: false };
+const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, activeChannelId: null, socket: null, messages: [], analysisEnabled: false, memberNames: {}, memberDisplayNames: {}, rewriteSource: null, rewriteLastOutput: null };
 const $ = (id) => document.getElementById(id);
 const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function notice(message, error=false){const el=$("workspaceView").hidden ? $("authNotice") : $("appNotice");el.textContent=message;el.className="notice show"+(error?" error":"");}
@@ -64,6 +64,27 @@ async function openChannel(channelId){
   if(!conv){notice("This channel has no conversation attached yet.",true);return;}
   await openConversation(conv.id,"# "+(c?.name||conv.title||"channel"));
 }
+async function loadConversationMembers(conversationId){
+  state.memberNames={};state.memberDisplayNames={};
+  const conversation=state.conversations.find(x=>x.id===conversationId);
+  if(!conversation)return;
+  if(conversation.other_user){
+    state.memberNames[conversation.other_user.id]=conversation.other_user.username;
+    state.memberDisplayNames[conversation.other_user.id]=conversation.other_user.display_name;
+  }
+  if(conversation.channel_id){
+    const channel=state.channels.find(x=>x.id===conversation.channel_id);
+    const workspaceId=conversation.workspace_id||channel?.workspace_id;
+    if(!workspaceId)return;
+    try{
+      const members=await api("/workspaces/"+encodeURIComponent(workspaceId)+"/channels/"+encodeURIComponent(conversation.channel_id)+"/members");
+      members.forEach(member=>{
+        state.memberNames[member.id]=member.username;
+        state.memberDisplayNames[member.id]=member.display_name;
+      });
+    }catch(e){/* Message payload usernames remain the primary source. */}
+  }
+}
 async function openConversation(id,title){
   $("manageChannel").hidden=!state.activeChannelId;
   $("deleteChannel").hidden=!state.activeChannelId;
@@ -71,6 +92,7 @@ async function openConversation(id,title){
   state.activeConversation=id;$("conversationTitle").textContent=title;$("chatTitle").textContent=title;$("conversationSubtitle").textContent="Messages are shared with conversation members";
   $("emptyState").hidden=true;$("chatPanel").hidden=false;$("messageList").innerHTML='<p class="muted">Loading conversation…</p>';
   try{
+    await loadConversationMembers(id);
     state.messages=await api("/conversations/"+encodeURIComponent(id)+"/messages?limit=100");
     renderMessages();
     const wsUrl=API.replace(/^http/,"ws")+"/ws/conversations/"+encodeURIComponent(id)+"?token="+encodeURIComponent(state.token);
@@ -78,7 +100,7 @@ async function openConversation(id,title){
     state.socket.onmessage=e=>{
       const m=JSON.parse(e.data);
       if(m.type==="analysis_ready"){
-        if(m.user_id===state.user?.id)loadInsights();
+        if(m.visibility==="shared"||m.user_id===state.user?.id)loadInsights();
         return;
       }
       if(m.id&&!state.messages.some(x=>x.id===m.id)){state.messages.push(m);renderMessages();}
@@ -91,18 +113,23 @@ function renderMessages(){
   const list=$("messageList");
   list.innerHTML=state.messages.map(m=>{
     const mine=m.sender_id===state.user?.id;
-    const username=m.sender_username||m.username;
-    const author=mine?"You":(username?"@"+username:(m.sender_display_name||m.display_name||"Member"));
+    const username=m.sender_username||m.username||state.memberNames[m.sender_id];
+    const displayName=m.sender_display_name||m.display_name||state.memberDisplayNames[m.sender_id];
+    const author=mine?"You":(username?"@"+username:(displayName||"Unknown user"));
     return '<article class="chat-message '+(mine?'mine':'')+'"><div class="message-author">'+esc(author)+' <time>'+new Date(m.created_at).toLocaleString()+'</time></div><p>'+esc(m.content)+'</p></article>';
   }).join("")||'<p class="muted">No messages yet. Start the conversation.</p>';
   list.scrollTop=list.scrollHeight;
 }
-function renderInsights(latest, intervention){
+function renderInsights(latest, sharingStatus="shared"){
   const panel=$("insightsPanel");
   if(!state.analysisEnabled){panel.hidden=true;return;}
   panel.hidden=false;
+  if(sharingStatus==="awaiting_member_consent"){
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Waiting for member consent</strong></div></div><p class="insights-muted">Every member of this conversation must enable Private AI assistance before shared analysis can run. Each person controls their own setting. No shared analysis is created until everyone has opted in.</p>';
+    return;
+  }
   if(!latest){
-    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">No analysis is available yet. Send a message with Private AI assistance enabled to begin.</p>';
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">No shared analysis is available yet. Send a new message after all members have enabled Private AI assistance.</p>';
     return;
   }
   const analysis=latest.analysis||{};
@@ -110,15 +137,12 @@ function renderInsights(latest, intervention){
   const level=esc(latest.tension_level||analysis.tension_level||"unknown");
   const score=Number(latest.tension_score??analysis.tension_score??0);
   const trend=esc(context.trend||"insufficient history").replaceAll("_"," ");
-  const suggestion=intervention?.intervention||analysis.private_intervention||{};
-  const suggestionText=suggestion.suggestion_available?suggestion.suggestion:"";
-  const reason=suggestion.reason||"";
-  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU · NOT SHARED</span><strong>Conversation insights</strong></div><div class="insights-score"><b>'+esc(score)+'/100</b><span>'+level+' tension</span></div></div>'+
+  const signals=Array.isArray(context.contextual_signals)?context.contextual_signals.map(x=>esc(x.replaceAll("_"," "))).join(" · "):"";
+  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED WITH ALL OPTED-IN MEMBERS</span><strong>Conversation insights</strong></div><div class="insights-score"><b>'+esc(score)+'/100</b><span>'+level+' tension</span></div></div>'+
     '<div class="insights-meta"><span>Trend: '+trend+'</span><span>Context adjustment: '+esc(analysis.contextual_adjustment??context.contextual_adjustment??0)+'</span></div>'+
-    '<p class="insights-explanation">'+esc(context.explanation||"Analysis is based on the current message and available conversation context.")+'</p>'+
+    (signals?'<div class="insights-meta"><span>Context signals: '+signals+'</span></div>':'')+
+    '<p class="insights-explanation">'+esc(context.explanation||"Analysis is based on the current message and recent conversation context.")+'</p>'+
     (context.possible_escalation?'<p class="insights-warning">Possible escalation detected. Consider pausing before replying.</p>':'')+
-    (suggestionText?'<div class="insights-suggestion"><span>PRIVATE DE-ESCALATION SUGGESTION</span><p>'+esc(suggestionText)+'</p><small>'+esc(reason)+'</small></div>':
-      '<p class="insights-muted">'+esc(reason||"No separate de-escalation suggestion is needed for this message.")+'</p>')+
     '<button type="button" class="insights-refresh" id="refreshInsights">Refresh insights</button>';
   $("refreshInsights").onclick=()=>loadInsights();
 }
@@ -127,23 +151,23 @@ async function loadInsights(){
   const conversationId=state.activeConversation;
   if(!state.analysisEnabled||!conversationId){panel.hidden=true;return;}
   panel.hidden=false;
-  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">Checking recent conversation…</p>';
+  panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">Checking recent conversation…</p>';
   try{
     const data=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/history?limit=10");
-    const records=data.records||[];
-    if(!records.length){renderInsights(null,null);return;}
-    const latest=records[0];
-    let intervention=null;
-    if(latest.message_id){
-      try{intervention=await api("/intelligence/messages/"+encodeURIComponent(latest.message_id)+"/suggestion");}
-      catch(e){intervention=null;}
+    if(state.activeConversation!==conversationId)return;
+    if(data.sharing_status==="awaiting_member_consent"){
+      renderInsights(null,"awaiting_member_consent");
+      return;
     }
-    if(state.activeConversation===conversationId)renderInsights(latest,intervention);
+    const records=data.records||[];
+    if(!records.length){renderInsights(null,data.sharing_status||"shared");return;}
+    renderInsights(records[0],data.sharing_status||"shared");
   }catch(e){
-    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">PRIVATE TO YOU</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
+    if(state.activeConversation!==conversationId)return;
+    panel.innerHTML='<div class="insights-heading"><div><span class="insights-kicker">SHARED CONVERSATION INSIGHTS</span><strong>Conversation insights</strong></div></div><p class="insights-muted">'+esc(e.message||"Insights could not be loaded.")+'</p>';
   }
 }
-async function boot(){
+async function boot(){async function boot(){
   try{
     state.user=await api("/auth/me");
     $("userName").textContent=state.user.display_name||state.user.username;
@@ -190,16 +214,19 @@ async function startDirectMessage(){
 $("newDirect").onclick=startDirectMessage;
 $("newDmInline").onclick=startDirectMessage;
 $("emptyNewDm").onclick=startDirectMessage;
-$("messageForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("messageInput"),content=input.value.trim();if(!content||!state.activeConversation)return;try{if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(content);else await api("/conversations/"+encodeURIComponent(state.activeConversation)+"/messages",{method:"POST",body:JSON.stringify({content})});input.value="";}catch(err){notice(err.message,true);}});
+$("messageForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("messageInput"),content=input.value.trim();if(!content||!state.activeConversation)return;try{if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(content);else await api("/conversations/"+encodeURIComponent(state.activeConversation)+"/messages",{method:"POST",body:JSON.stringify({content})});input.value="";state.rewriteSource=null;state.rewriteLastOutput=null;}catch(err){notice(err.message,true);}});
 $("analysisToggle").addEventListener("change",async e=>{try{const pref=await api("/privacy/preferences");await api("/privacy/preferences",{method:"PUT",body:JSON.stringify({analysis_enabled:e.target.checked,retention_days:pref.retention_days||30})});state.analysisEnabled=e.target.checked;if(state.analysisEnabled)loadInsights();else $("insightsPanel").hidden=true;notice(e.target.checked?"Private AI assistance enabled.":"Private AI assistance disabled.");}catch(err){e.target.checked=!e.target.checked;notice(err.message,true);}});
 $("rewriteButton").onclick=async()=>{
   if(!state.analysisEnabled){notice("To use Rewrite, first enable Private AI assistance in the left sidebar. This is an explicit opt-in.",true);return;}
-  const text=$("messageInput").value.trim();
-  if(!text){notice("Write a draft first, then choose Rewrite.",true);return;}
+  const currentText=$("messageInput").value.trim();
+  if(!currentText){notice("Write a draft first, then choose Rewrite.",true);return;}
+  const text=(state.rewriteLastOutput&&currentText===state.rewriteLastOutput)?(state.rewriteSource||currentText):currentText;
+  if(!state.rewriteLastOutput||currentText!==state.rewriteLastOutput)state.rewriteSource=currentText;
   const button=$("rewriteButton");button.disabled=true;button.textContent="Rewriting…";
   try{
     const r=await api("/intelligence/rewrite",{method:"POST",body:JSON.stringify({text,tone:$("rewriteTone").value})});
-    $("messageInput").value=r.rewritten_text;notice("Draft rewritten. Review it before sending.");
+    state.rewriteLastOutput=r.rewritten_text;
+    $("messageInput").value=r.rewritten_text;notice("Draft rewritten from your original text. Review it before sending.");
   }catch(e){
     notice(e.message.includes("configuration")||e.message.includes("unavailable")
       ? "Rewrite service is not configured on the backend yet. The backend needs its GROQ_API_KEY environment variable."
