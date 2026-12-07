@@ -91,7 +91,8 @@ function renderMessages(){
   const list=$("messageList");
   list.innerHTML=state.messages.map(m=>{
     const mine=m.sender_id===state.user?.id;
-    const author=mine?"You":(m.sender_display_name||m.display_name||m.sender_username||m.username||"Member");
+    const username=m.sender_username||m.username;
+    const author=mine?"You":(username?"@"+username:(m.sender_display_name||m.display_name||"Member"));
     return '<article class="chat-message '+(mine?'mine':'')+'"><div class="message-author">'+esc(author)+' <time>'+new Date(m.created_at).toLocaleString()+'</time></div><p>'+esc(m.content)+'</p></article>';
   }).join("")||'<p class="muted">No messages yet. Start the conversation.</p>';
   list.scrollTop=list.scrollHeight;
