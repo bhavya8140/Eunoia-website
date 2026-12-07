@@ -100,6 +100,9 @@ async function openConversation(id,title){
     state.socket.onmessage=e=>{
       const m=JSON.parse(e.data);
       if(m.type==="analysis_ready"){
+        if(m.reason==="privacy_preference_changed"&&state.activeConversation){
+          state.insightsBackfillRequested[state.activeConversation]=false;
+        }
         if(m.visibility==="shared"||m.user_id===state.user?.id)loadInsights();
         return;
       }
@@ -160,11 +163,17 @@ async function loadInsights(){
       return;
     }
     let records=data.records||[];
-    if(!records.length&&data.sharing_status==="shared"&&!state.insightsBackfillRequested[conversationId]){
+    // Backfill once after consent becomes shared, even when older insight
+    // rows exist. This catches messages sent while another member had AI off.
+    if(data.sharing_status==="shared"&&!state.insightsBackfillRequested[conversationId]){
       state.insightsBackfillRequested[conversationId]=true;
       await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/analyze-recent",{method:"POST"});
       if(state.activeConversation!==conversationId)return;
       const refreshed=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/history?limit=10");
+      if(refreshed.sharing_status==="awaiting_member_consent"){
+        renderInsights(null,"awaiting_member_consent");
+        return;
+      }
       records=refreshed.records||[];
       if(!records.length){renderInsights(null,refreshed.sharing_status||"shared");return;}
       renderInsights(records[0],refreshed.sharing_status||"shared");
