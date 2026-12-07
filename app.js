@@ -1,5 +1,5 @@
 const API = "https://eunoia-backend-nz6a.onrender.com";
-const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, activeChannelId: null, socket: null, messages: [], analysisEnabled: false, memberNames: {}, memberDisplayNames: {}, rewriteSource: null, rewriteLastOutput: null };
+const state = { token: localStorage.getItem("eunoia_access"), refresh: localStorage.getItem("eunoia_refresh"), user: null, workspaces: [], channels: [], conversations: [], activeWorkspace: null, activeConversation: null, activeChannelId: null, socket: null, messages: [], analysisEnabled: false, memberNames: {}, memberDisplayNames: {}, rewriteSource: null, rewriteLastOutput: null, insightsBackfillRequested: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function notice(message, error=false){const el=$("workspaceView").hidden ? $("authNotice") : $("appNotice");el.textContent=message;el.className="notice show"+(error?" error":"");}
@@ -159,7 +159,17 @@ async function loadInsights(){
       renderInsights(null,"awaiting_member_consent");
       return;
     }
-    const records=data.records||[];
+    let records=data.records||[];
+    if(!records.length&&data.sharing_status==="shared"&&!state.insightsBackfillRequested[conversationId]){
+      state.insightsBackfillRequested[conversationId]=true;
+      await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/analyze-recent",{method:"POST"});
+      if(state.activeConversation!==conversationId)return;
+      const refreshed=await api("/intelligence/conversations/"+encodeURIComponent(conversationId)+"/history?limit=10");
+      records=refreshed.records||[];
+      if(!records.length){renderInsights(null,refreshed.sharing_status||"shared");return;}
+      renderInsights(records[0],refreshed.sharing_status||"shared");
+      return;
+    }
     if(!records.length){renderInsights(null,data.sharing_status||"shared");return;}
     renderInsights(records[0],data.sharing_status||"shared");
   }catch(e){
