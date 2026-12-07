@@ -86,6 +86,11 @@ async function loadConversationMembers(conversationId){
   }
 }
 async function openConversation(id,title){
+  const selectedConversation=state.conversations.find(x=>x.id===id);
+  if(selectedConversation?.channel_id){
+    state.activeChannelId=selectedConversation.channel_id;
+    state.activeWorkspace=selectedConversation.workspace_id||state.channels.find(x=>x.id===selectedConversation.channel_id)?.workspace_id||state.activeWorkspace;
+  }
   $("manageChannel").hidden=!state.activeChannelId;
   $("deleteChannel").hidden=!state.activeChannelId;
   if(state.socket){state.socket.close();state.socket=null;}
@@ -253,28 +258,44 @@ $("rewriteButton").onclick=async()=>{
   }finally{button.disabled=false;button.textContent="Rewrite";}
 };
 $("manageChannel").onclick=async()=>{
-  const channel=state.channels.find(x=>x.id===state.activeChannelId);if(!channel||!state.activeWorkspace)return;
+  const channel=state.channels.find(x=>x.id===state.activeChannelId);
+  const conversation=state.conversations.find(x=>x.id===state.activeConversation);
+  const workspaceId=channel?.workspace_id||conversation?.workspace_id||state.activeWorkspace;
+  if(!channel||!workspaceId){notice("Open a channel before managing its people.",true);return;}
+  const base="/workspaces/"+encodeURIComponent(workspaceId)+"/channels/"+encodeURIComponent(channel.id)+"/members";
   try{
-    const members=await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members");
+    const members=await api(base);
     const summary=members.map(m=>(m.display_name||m.username)+" (@"+m.username+")").join("\n")||"No members";
-    const action=prompt("CHANNEL MEMBERS\n"+summary+"\n\nType ADD to invite by account email, REMOVE to remove a member, or Cancel.");
+    const action=prompt("PEOPLE IN #"+channel.name+"\n\n"+summary+"\n\nType ADD to add someone, REMOVE to remove someone, or Cancel.");
     if(!action)return;
     if(action.trim().toLowerCase()==="add"){
-      const email=prompt("Enter the exact email address registered to their Eunoia account (email only; usernames are not accepted).");if(!email)return;
-      const normalizedEmail=email.trim().toLowerCase();
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)){
-        notice("Enter a valid email address registered to their Eunoia account.",true);return;
+      const identifier=prompt("Enter their Eunoia username or registered account email.");
+      if(!identifier?.trim())return;
+      let email=identifier.trim().toLowerCase();
+      if(!email.includes("@")){
+        const matches=await api("/auth/users/search?q="+encodeURIComponent(identifier.trim()));
+        const selected=matches.find(u=>u.username?.toLowerCase()===identifier.trim().replace(/^@/,"").toLowerCase());
+        if(!selected?.email){notice("No exact Eunoia username found. Check the username and try again.",true);return;}
+        email=selected.email.trim().toLowerCase();
       }
-      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members",{method:"POST",body:JSON.stringify({email:normalizedEmail})});
-      notice("Member added to #"+channel.name+".");return;
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        notice("Enter a valid Eunoia username or registered account email.",true);return;
+      }
+      await api(base,{method:"POST",body:JSON.stringify({email})});
+      const updated=await api(base);
+      notice("Person added to #"+channel.name+". Current members: "+updated.map(m=>"@"+m.username).join(", "));
+      return;
     }
     if(action.trim().toLowerCase()==="remove"){
-      const username=prompt("Enter the exact username to remove");if(!username)return;
-      const member=members.find(m=>m.username.toLowerCase()===username.trim().toLowerCase());
+      const username=prompt("Enter the exact username to remove (without or with @).");if(!username)return;
+      const target=username.trim().replace(/^@/,"").toLowerCase();
+      const member=members.find(m=>m.username.toLowerCase()===target);
       if(!member){notice("That username is not in this channel.",true);return;}
       if(!confirm("Remove @"+member.username+" from #"+channel.name+"?"))return;
-      await api("/workspaces/"+encodeURIComponent(state.activeWorkspace)+"/channels/"+encodeURIComponent(channel.id)+"/members/"+encodeURIComponent(member.id),{method:"DELETE"});
-      notice("Member removed.");return;
+      await api(base+"/"+encodeURIComponent(member.id),{method:"DELETE"});
+      const updated=await api(base);
+      notice("Person removed. Remaining members: "+(updated.map(m=>"@"+m.username).join(", ")||"none"));
+      return;
     }
     notice("No changes made.");
   }catch(e){notice(e.message,true);}
