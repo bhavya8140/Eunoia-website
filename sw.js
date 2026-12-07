@@ -1,5 +1,5 @@
-const CACHE_NAME = 'eunoia-web-v5';
-const APP_SHELL = ['./', './index.html', './app.html', './styles.css', './script.js', './manifest.webmanifest', './eunoia-icon.svg'];
+const CACHE_NAME = 'eunoia-web-v6';
+const APP_SHELL = ['./', './index.html', './app.html', './styles.css', './script.js', './app.js', './manifest.webmanifest', './eunoia-icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
